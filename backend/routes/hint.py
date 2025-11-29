@@ -15,5 +15,5 @@ def hint_endpoint(
     Suggest a 'hot' word: randomly selected from top-N most similar words
     to the current target.
     """
-    info = engine.get_hint(top_n=10)
+    info = engine.get_hint()
     return HintResponse(**info)
