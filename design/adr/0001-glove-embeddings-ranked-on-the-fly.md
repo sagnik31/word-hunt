@@ -26,7 +26,7 @@ The first version stored a precomputed similarity table (`data/similarity.txt`, 
 
 ## Consequences
 
-- The server loads about 115 MB at startup and needs `numpy`. GloVe itself (about 1 GB) is only needed offline.
+- The server process uses about 110 MB of memory, well under the free tier's 512 MB (measured 2026-11-29): about 50 MB for Python, numpy and FastAPI, about 50 MB for the engine (the vectors are float32 in memory, 36 MB), and under 10 MB for a full ranking cache. It needs `numpy`. GloVe itself (about 1 GB) is only needed offline.
 - Any single word with a GloVe vector can be a guess, of any part of speech.
 - GloVe was trained on web and news text, so some neighbours reflect brands, films or people instead of the everyday sense. A fruit can sit near a software company, for example. This is the main reason answers are chosen to be common, picturable nouns, and it's a known limit of the approach.
 - Changing the vocabulary means rerunning the offline scripts and committing the new `.npz`. Nothing is computed at deploy time.

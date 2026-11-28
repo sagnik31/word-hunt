@@ -23,7 +23,7 @@ Everything the server reads at runtime is committed in `data/`. The pipeline's i
 
 ## Backend
 
-- **Startup** (`backend/api.py`): loads the embeddings, word forms and hint words into the `WordGameEngine`, decodes the schedule and the clues with the schedule key, and opens (but doesn't connect) the results store. That's about 115 MB of memory. If the key or the schedule is missing, or any schedule line doesn't decode, the server still starts, and `/health` reports `degraded` with a 503.
+- **Startup** (`backend/api.py`): loads the embeddings, word forms and hint words into the `WordGameEngine`, decodes the schedule and the clues with the schedule key, and opens (but doesn't connect) the results store. The engine adds about 50 MB, for a server process of about 110 MB in all. If the key or the schedule is missing, or any schedule line doesn't decode, the server still starts, and `/health` reports `degraded` with a 503.
 - **Ranking** (`backend/game.py`): for an answer, one matrix product of the unit-length vectors against the answer's vector gives every guess word's similarity, and a sort gives its rank. The answer is rank 1. Rankings are cached for the last few answers, behind a lock.
 - **Daily schedule** (`backend/daily.py`): puzzle #N is line N of `data/daily_schedule.txt`, and puzzle #1 is `LAUNCH_DATE` in `backend/config.py`. Each line is an HMAC of the word, different from the code its clues are keyed by. Puzzles after today's are refused with 404.
 - **Requests carry their own context.** Every request names a puzzle number, and scoring requests carry the player's stats. The server keeps no player state.
