@@ -39,8 +39,8 @@ Plain HTML, CSS and JavaScript ES modules in `docs/`, with no build step:
 
 - `docs/js/config.js`: the backend's URL. `index.html` repeats it in its content security policy (`connect-src`), which allows only the page's own scripts and styles.
 - `docs/js/api.js`: calls to the API, with a timeout long enough for the free server to wake up.
-- `docs/js/storage.js`: progress, streaks and the device ID in `localStorage`, including migrations of old saves. Saves are tied to the server's launch date, and saves from an earlier launch move to a backup key. Each save rereads storage and changes only its own puzzle, so tabs don't overwrite each other, and a saved finish is never replaced.
-- `docs/js/ui.js`: rendering, startup retries, the help-unlock rules and a display copy of the help costs. One request at a time is sent per puzzle, and a reply is saved to the puzzle it was sent for, even if the player has moved to another. The day changes only when the server says so, not by the browser's clock. Each guess, clue, hint and result is also written to a visually hidden live region (`#announce`), so screen readers read it out.
+- `docs/js/storage.js`: progress, streaks and the device ID in `localStorage`, including migrations of old saves. A damaged save is repaired on load: bad history entries are dropped and bad fields reset, and an invalid device ID is replaced. Saves are tied to the server's launch date, and saves from an earlier launch move to a backup key. Each save rereads storage and changes only its own puzzle, so tabs don't overwrite each other, and a saved finish is never replaced.
+- `docs/js/ui.js`: rendering, startup retries, the help-unlock rules and a display copy of the help costs. One request at a time is sent per puzzle, and a reply is saved to the puzzle it was sent for, even if the player has moved to another. When the server has no hint left at the player's best rank, the Hint button stays off until the best improves. The day changes only when the server says so, not by the browser's clock. Each guess, clue, hint and result is also written to a visually hidden live region (`#announce`), so screen readers read it out.
 - `docs/js/main.js`: wiring and startup.
 
 ## Project structure
@@ -76,7 +76,7 @@ word-hunt/
 │   └── WORDNET_LICENSE.txt  WordNet's licence notice, which it asks every copy to carry
 ├── design/               Architecture, API and pipeline docs, and the decision records
 ├── docs/                 Frontend, served by GitHub Pages
-├── .github/workflows/    CI: tests, ruff and node --check on every push
+├── .github/workflows/    CI: tests, ruff and node --check on pushes to main and pull requests
 ├── build.sh, start.sh    Render build and start commands
 ├── run_backend.bat       Local run on Windows, using .venv
 └── requirements*.txt     Server, dev and script dependencies

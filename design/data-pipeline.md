@@ -52,7 +52,7 @@ Names are left out of the word forms too. The thresholds are constants at the to
 python backend/scripts/build_schedule.py
 ```
 
-It shuffles the answers into `data/daily_schedule.txt`, where line N is puzzle #N and puzzle #1 is `LAUNCH_DATE` in `backend/config.py`. Each line is an HMAC of the word, so it needs the schedule key (`WORDHUNT_SCHEDULE_KEY` or `schedule.key`).
+It shuffles the answers into `data/daily_schedule.txt`, where line N is puzzle #N and puzzle #1 is `LAUNCH_DATE` in `backend/config.py`. Each line is an HMAC of the word (with a `schedule:` prefix, so it never matches the word's code in `clues.json`), so it needs the schedule key (`WORDHUNT_SCHEDULE_KEY` or `schedule.key`).
 
 Rerunning it never changes today's or earlier puzzles. It drops future words that are no longer answers and appends new ones, and no word repeats. Changing `LAUNCH_DATE` or deleting the file would change puzzles people have already played.
 
