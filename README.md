@@ -5,7 +5,7 @@ A daily word-guessing game where the only clue is meaning. Each guess is ranked 
 **Play it:** [sagnik31.github.io/word-hunt](https://sagnik31.github.io/word-hunt/) (a new puzzle every day at midnight UTC)
 
 <p align="center">
-  <img src="design/images/gameplay.png" width="440" alt="A game in progress: a guess box, Clue and Hint buttons, one clue shown, and a history of guesses with ranks such as #5 of 31,472 and temperature labels from Warm to Boiling">
+  <img src="design/images/gameplay.png" width="420" alt="A game in progress: a guess box, Clue and Hint buttons, one clue shown, and recent guesses with ranks such as #8 of 31,472 and temperature labels from Hot to Boiling">
 </p>
 <p align="center"><sub>A local practice puzzle on a made-up schedule, not a real day's answer.</sub></p>
 
