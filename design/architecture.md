@@ -74,7 +74,7 @@ word-hunt/
 │   ├── target_blocklist.txt Words that are never the answer (hand-edited)
 │   ├── proper_nouns.txt     Extra proper nouns to exclude (hand-edited)
 │   └── WORDNET_LICENSE.txt  WordNet's licence notice, which it asks every copy to carry
-├── design/               Architecture, API and pipeline docs, and the decision records
+├── design/               Architecture, API, pipeline and data-source docs, decision records, README images
 ├── docs/                 Frontend, served by GitHub Pages
 ├── .github/workflows/    CI: tests, ruff and node --check on pushes to main and pull requests
 ├── build.sh, start.sh    Render build and start commands

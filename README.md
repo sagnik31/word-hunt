@@ -1,38 +1,77 @@
 # Word Hunt
 
-A daily word-guessing game where the only clue is meaning. Every day at midnight UTC there's a new secret noun, the same for everyone. You guess words, and each guess is ranked by how close it is in meaning to the answer, out of about 31,000 words, using GloVe word embeddings. You feel your way from "Freezing" to "Boiling" until you land on it.
+A daily word-guessing game where the only clue is meaning. Each guess is ranked against one secret noun by GloVe embedding similarity, out of 31,472 words, and stuck players can buy written clues that two small local LLMs generated offline, grounded in WordNet and checked by an automatic solver.
 
-**Play it:** [sagnik31.github.io/word-hunt](https://sagnik31.github.io/word-hunt/)
+**Play it:** [sagnik31.github.io/word-hunt](https://sagnik31.github.io/word-hunt/) (a new puzzle every day at midnight UTC)
 
-The backend runs on a free tier and sleeps when idle, so the first visit after a quiet period can take up to a minute while it wakes up.
+<p align="center">
+  <img src="design/images/gameplay.png" width="440" alt="A game in progress: a guess box, Clue and Hint buttons, one clue shown, and a history of guesses with ranks such as #5 of 31,472 and temperature labels from Warm to Boiling">
+</p>
+<p align="center"><sub>A local practice puzzle on a made-up schedule, not a real day's answer.</sub></p>
+
+## What it shows
+
+- **LLM generation with automatic verification.** A writer model (Qwen3.5 4B) drafts three graded clues; a second model (Gemma) checks the facts, then plays the game from the clues alone, ranked like a player. The strongest clue must get it into the top 10 and the vaguest must not give the word away. Failed sets go back to the writer with what failed. [ADR 0006](design/adr/0006-clues-from-local-models-grounded-in-wordnet.md), [`generate_clues.py`](backend/scripts/generate_clues.py)
+- **Grounding instead of recall.** The writer gets the WordNet sense closest to the word's 25 nearest neighbours in the game's embeddings, so clues and ranks describe the same meaning. Replies are schema-constrained JSON. [Data pipeline](design/data-pipeline.md#clues)
+- **Evaluation-driven prompt tuning** on 50 held-out dev words with hand-labelled clues, one change at a time (results below).
+- **Vector search on a free tier.** One matrix product of 31,472 unit-length 300-d vectors against the answer, then a sort, cached behind a lock. [`game.py`](backend/game.py)
+- **A secret schedule in a public repo,** stored as HMACs, with separate codes for the clues so nothing links a clue set to its day. [ADR 0003](design/adr/0003-hmac-hashed-schedule-in-a-public-repo.md)
+- **Invariants enforced by tests:** a quit never outscores a solve (over a grid of 13,068 quit inputs), no proper noun in any word list, and the costs in the page and this README match the scoring module. [`backend/tests/`](backend/tests/)
+- **A stateless API that degrades gracefully:** no player state on the server, an optional lazily connected results database, and a `/health` that fails the deploy on a bad key instead of a puzzle on its day. [Architecture](design/architecture.md)
+
+## Results
+
+- **Clue generation (run finished 2026-11-23):** 187 of 200 answers' clue sets passed all checks, at about 45 s per word on a CPU. The other 13 ship anyway, a trade-off recorded in [ADR 0006](design/adr/0006-clues-from-local-models-grounded-in-wordnet.md).
+- **Prompt tuning (2026-11-21):** grounding the medium clue in the dictionary meaning moved passes from 43 to 45 of 50 (within noise) and wrong or doubtful medium clues from 9/20 to 5/20. A stricter fact checker caught 6 of 8 wrong clues but rejected 22 of 35 correct ones, so it was dropped. [Details](design/adr/0006-clues-from-local-models-grounded-in-wordnet.md#tuning-results-2026-11-21)
+- **Footprint (measured 2026-11-29):** the server process uses about 110 MB, against the free tier's 512 MB. [ADR 0001](design/adr/0001-glove-embeddings-ranked-on-the-fly.md#consequences)
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph offline["Offline pipeline (backend/scripts)"]
+    R["Concreteness ratings<br/>+ WordNet"] --> L["Word lists<br/>(no proper nouns)"]
+    G["GloVe 6B 300d"] --> E["embeddings.npz"]
+    A["Hand-picked answers<br/>+ secret key"] --> S["Hashed schedule"]
+    A --> C["Clue writer + checker + solver<br/>(local models via Ollama)"]
+    C --> J["clues.json"]
+  end
+  subgraph runtime["Runtime"]
+    B["FastAPI on Render<br/>ranks guesses, scores"]
+    F["Static page on GitHub Pages<br/>progress in localStorage"]
+    D[("Results<br/>Neon Postgres, optional")]
+  end
+  L & E & S & J --> B
+  F <-->|REST| B
+  B --> D
+```
+
+The offline scripts build and commit everything the server reads. At startup the server decodes the schedule with the key. A guess is mapped to its base word if it's a plural, verb form, comparative or British spelling that isn't a guess word of its own, then ranked: the answer is #1, its nearest neighbour #2, and fixed rank bands give the temperature labels. The browser keeps all progress and sends its stats, and the server scores them. More in [Architecture](design/architecture.md) and the [API reference](design/api.md).
 
 ## How to play
 
-- Press **Play** to start the clock, then guess any common English word. Each guess shows its rank (the answer is #1) and a temperature, from Boiling (#2–10) down to Freezing (worse than #1,000).
-- Most plurals, verb forms, comparatives ("bigger") and British spellings ("colour") count as their base word, and repeats don't count as new guesses. Proper nouns (names, places, brands, days, months) are never accepted.
-- Stuck? Unlock up to three written **Clues**, from a broad category to close to a definition, then two **Hints**, which reveal a real word near the answer. The first help needs at least 10 guesses, and every one needs 5 guesses in a row without a new best.
-- **Quit** at any time to reveal the answer for partial credit.
-- Solve each day's puzzle on its day to build a **streak**, and play earlier days from **Past puzzles**.
-- When you finish, you see how you did against the day's other players.
+Press **Play** to start the clock and guess any common word; each guess shows its rank and a temperature, from Freezing to Boiling. When stuck, unlock three **Clues** and then two **Hints** (real words near the answer), or **Quit** for partial credit. A solve is worth 100 points minus a time penalty, 5, 10 and 15 points for the clues, 20 and 25 points for the hints, and a little for many guesses. A solve never scores below 25 and a quit at most 20; the exact rules are in [`backend/scoring.py`](backend/scoring.py). Solve on the day to build a streak, or play past puzzles. The full rules are under **How to play** on the page.
 
-**Scoring.** A solve is worth 100 points, minus a time penalty (none for the first 2 minutes, at most 30), 5, 10 and 15 points for the three clues, 20 and 25 points for the two hints, and a little for using many guesses. A solve never scores below 25, and a quit at most 20, so **a player who quits never beats one who solved**. The exact rules are at the top of [`backend/scoring.py`](backend/scoring.py).
+**Privacy.** Progress stays in your browser; the server stores one result per browser per puzzle under a random ID, with no accounts.
 
-**Privacy.** Your progress is saved only in your browser. For the day's comparison, the server stores one result per browser per puzzle, identified by a random ID your browser makes up. There are no accounts, and nothing personal is stored.
+## Design trade-offs
 
-## How it's built
+| Decision | Why | Cost |
+| -------- | --- | ---- |
+| Static GloVe vectors ranked on the fly ([0001](design/adr/0001-glove-embeddings-ranked-on-the-fly.md)) | Deterministic and cheap: an 18 MB file, no GPU | Web-text neighbours: brands or films sometimes beat the everyday sense |
+| Small local models plus checks ([0006](design/adr/0006-clues-from-local-models-grounded-in-wordnet.md)) | Early failures came from the prompt and pipeline, not model size; no API cost | Slow on a CPU, and the fact check misses subtle errors, so a human skims |
+| Clues made offline, not per request ([0006](design/adr/0006-clues-from-local-models-grounded-in-wordnet.md)) | Reviewable, and the same for everyone | New answers need a new run |
+| HMAC-hashed schedule ([0003](design/adr/0003-hmac-hashed-schedule-in-a-public-repo.md)) | A public repo that doesn't spoil future days | One key to keep safe |
+| Stateless server, progress in the browser ([0004](design/adr/0004-stateless-server-progress-in-the-browser.md)) | No accounts, fits a free tier | No cross-device sync; scores trust the browser |
+| Hand-picked answers ([0009](design/adr/0009-hand-picked-answer-list.md)) | Filters can't tell whether an answer's neighbours make sense | 200 answers last 200 days |
 
-```
-Offline:  concreteness ratings + GloVe + WordNet ──► word lists, embeddings, hashed schedule, clues (data/)
-Runtime:  data/ ──► FastAPI backend (Render) ◄── REST ──► static frontend (GitHub Pages)
-                          └──► results (Neon Postgres, optional)
-```
+## Status and limits
 
-| Layer    | Technology |
-| -------- | ---------- |
-| Backend  | Python, FastAPI, NumPy, psycopg |
-| Frontend | HTML, CSS, vanilla JavaScript (ES modules), no build step |
-| Data     | GloVe 6B 300d, Brysbaert et al. concreteness ratings, WordNet (offline only), local Ollama models for clues |
-| Hosting  | Render (API), GitHub Pages (frontend), Neon Postgres (results) |
+- Live since the relaunch at puzzle #1 on 2026-11-23; with 200 answers the schedule runs to 2027-06-10.
+- The free-tier backend sleeps when idle, so the first visit can take up to a minute.
+- Progress doesn't sync between devices, and a play counts towards its day only if it finishes before midnight UTC.
+- Faked browser stats could skew the "you beat X%" comparison, and nothing else.
+- The 13 clue sets that failed a check are weaker or flawed.
 
 ## Quick start
 
@@ -53,37 +92,13 @@ uvicorn backend.api:app --reload --port 8000   # API docs at http://localhost:80
 python -m pytest                               # tests
 ```
 
-The committed clues belong to the project's own key, so with yours there are none and the game goes straight to Hints.
-
-To play locally, serve a copy of `docs/` pointed at your backend; see [Development and deployment](design/development.md).
+With your own key there are no clues, so the game goes straight to Hints. To play locally, serve a copy of `docs/` (the website, not documentation) pointed at your backend; see [Development and deployment](design/development.md).
 
 ## Documentation
 
-- [Architecture](design/architecture.md): how the pieces fit together, and the project structure
-- [API reference](design/api.md): endpoints, request fields and errors
-- [Data pipeline](design/data-pipeline.md): rebuilding the word lists, embeddings, schedule and clues
-- [Development and deployment](design/development.md): running everything locally, the checks, and deploying
+- [Architecture](design/architecture.md), [API reference](design/api.md), [Data pipeline](design/data-pipeline.md), [Development and deployment](design/development.md)
+- [Decision records](design/adr/): why it's built this way, one record per decision
 - [CLAUDE.md](CLAUDE.md): working notes for coding agents and contributors
-
-**Design decisions** (why it's built this way, and the trade-offs):
-
-1. [Static GloVe embeddings, ranked on the fly](design/adr/0001-glove-embeddings-ranked-on-the-fly.md)
-2. [Every word list from one concreteness dataset, with no proper nouns](design/adr/0002-word-lists-from-concreteness-ratings.md)
-3. [A secret schedule in a public repository, with HMAC codes](design/adr/0003-hmac-hashed-schedule-in-a-public-repo.md)
-4. [A stateless server, with progress in the browser](design/adr/0004-stateless-server-progress-in-the-browser.md)
-5. [One scoring module, where a quit never beats a solve](design/adr/0005-scoring-a-quit-never-beats-a-solve.md)
-6. [Clues from small local models, grounded in WordNet](design/adr/0006-clues-from-local-models-grounded-in-wordnet.md)
-7. [An optional, lazily connected results database](design/adr/0007-optional-lazily-connected-results-store.md)
-8. [A no-build static frontend and free-tier hosting](design/adr/0008-static-frontend-and-free-tier-hosting.md)
-9. [Hand-picked answers instead of filters](design/adr/0009-hand-picked-answer-list.md)
-
-## Limitations
-
-- Progress lives in the browser, so it doesn't sync between devices, and clearing site data resets the streak. The game relaunched at puzzle #1 on 23 November 2026, and progress from before then isn't shown.
-- Scores use the stats the browser reports, so a determined player could fake them. That skews only the "you beat X%" comparison.
-- A play counts towards its day only if it finishes before midnight UTC.
-- Clues come from small local models and were skimmed by hand. A few sets failed an automatic check and ship anyway, so some clues are weaker than others.
-- Under consideration: leaderboards, timed and category-based modes, and UI polish.
 
 ## Data sources and licences
 
