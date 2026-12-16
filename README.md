@@ -2,7 +2,7 @@
 
 A daily word-guessing game where the only clue is meaning. Each guess is ranked against one secret noun by GloVe embedding similarity, out of 31,472 words, and stuck players can buy written clues that two small local LLMs generated offline, grounded in WordNet and checked by an automatic solver.
 
-**Play it:** [sagnik31.github.io/word-hunt](https://sagnik31.github.io/word-hunt/) (a new puzzle every day at midnight UTC)
+**Play it:** [sagnik31.github.io/word-hunt](https://sagnik31.github.io/word-hunt/) (a new puzzle every day at midnight UTC). The server runs on a free tier and sleeps when idle, so the first load can take up to a minute.
 
 <p align="center">
   <img src="design/images/gameplay.png" width="420" alt="A game in progress: a guess box, Clue and Hint buttons, one clue shown, and recent guesses with ranks such as #8 of 31,472 and temperature labels from Hot to Boiling">
@@ -11,8 +11,8 @@ A daily word-guessing game where the only clue is meaning. Each guess is ranked 
 
 ## What it shows
 
-- **LLM generation with automatic verification.** A writer model (Qwen3.5 4B) drafts three graded clues; a second model (Gemma) checks the facts, then plays the game from the clues alone, ranked like a player. The strongest clue must get it into the top 10 and the vaguest must not give the word away. Failed sets go back to the writer with what failed. [ADR 0006](design/adr/0006-clues-from-local-models-grounded-in-wordnet.md), [`generate_clues.py`](backend/scripts/generate_clues.py)
-- **Grounding instead of recall.** The writer gets the WordNet sense closest to the word's 25 nearest neighbours in the game's embeddings, so clues and ranks describe the same meaning. Replies are schema-constrained JSON. [Data pipeline](design/data-pipeline.md#clues)
+- **LLM generation with automatic verification (a generator–verifier loop).** A writer model (Qwen3.5 4B) drafts three graded clues; a second model (Gemma) checks the facts as an LLM judge, then plays the game from the clues alone, ranked like a player. The strongest clue must get it into the top 10 and the vaguest must not give the word away. Failed sets go back to the writer with what failed. [ADR 0006](design/adr/0006-clues-from-local-models-grounded-in-wordnet.md), [`generate_clues.py`](backend/scripts/generate_clues.py)
+- **Grounding instead of recall.** The writer gets the WordNet sense closest to the word's 25 nearest neighbours in the game's embeddings, so clues and ranks describe the same meaning. Replies are structured outputs: JSON constrained by a schema. [Data pipeline](design/data-pipeline.md#clues)
 - **Evaluation-driven prompt tuning** on 50 held-out dev words with hand-labelled clues, one change at a time (results below).
 - **Vector search on a free tier.** One matrix product of 31,472 unit-length 300-d vectors against the answer, then a sort, cached behind a lock. [`game.py`](backend/game.py)
 - **A secret schedule in a public repo,** stored as HMACs, with separate codes for the clues so nothing links a clue set to its day. [ADR 0003](design/adr/0003-hmac-hashed-schedule-in-a-public-repo.md)
