@@ -73,6 +73,10 @@ Press **Play** to start the clock and guess any common word; each guess shows it
 - Faked browser stats could skew the "you beat X%" comparison, and nothing else.
 - The 13 clue sets that failed a check are weaker or flawed.
 
+## How this was built
+
+I built Word Hunt with Claude Code as a pair programmer. I set the architecture and recorded each decision in an [ADR](design/adr/), designed the clue pipeline's checks and the tests that guard the scoring and word-list rules, and reviewed the changes. [CLAUDE.md](CLAUDE.md) holds the rules every change must keep, whoever writes it, and CI runs the tests and lint on every push.
+
 ## Quick start
 
 Requires Python 3.11+ (pinned on 3.13). The generated data is committed, so no large downloads are needed.
